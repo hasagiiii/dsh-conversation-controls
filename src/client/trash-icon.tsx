@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Props every primitives icon accepts (`size` defaults to 16). */
 export interface TrashIconProps {

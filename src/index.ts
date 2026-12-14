@@ -22,9 +22,11 @@ export const inject = ['sessions', 'agents', 'webServer']
 
 export function apply(ctx: Context): void {
   // Optional child dependency: old hosts still expose the deletion/edit routes.
-  ctx.inject(['sessionProjections'] as never, scope => {
+  ctx.inject(['sessionProjections'] as never, async scope => {
     const registry = (scope as unknown as { sessionProjections: DeletedTurnsProjectionRegistry }).sessionProjections
-    registry.register(deletedTurnsProjectionDefinition)
+    // Current hosts hand off state registration asynchronously. Keep the child
+    // loading until it is ready and let Cordis surface registration failures.
+    await registry.register(deletedTurnsProjectionDefinition)
   })
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',

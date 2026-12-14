@@ -3,7 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, MessageId, type SystemMessage, type ContentBlock, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { appendDeletionMarker, deletedTurnOf, tombstoneSource, validateDeletionMaintenance } from './turn-delete.ts'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
 
 const MAX_TEXT_BYTES = 256 * 1024
 
@@ -238,7 +238,7 @@ function findPrompt(agent: AgentLike): UserMessageEvent {
     || !replacementChainReaches(origin, target, events)) {
     throw new PromptEditError('TARGET_NOT_FOUND', 'the latest human prompt is no longer editable')
   }
-  if (target.data.content.some(block => block.type === 'tool-result' || block.type === 'tool-call')) {
+  if (target.data.content.some(block => ['tool-result', 'tool-call'].includes(block.type))) {
     throw new PromptEditError('PROMPT_UNSUPPORTED', 'the last human prompt contains tool content')
   }
   return target

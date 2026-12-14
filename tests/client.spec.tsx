@@ -12,7 +12,7 @@ import { zh } from '../src/client/locales.ts'
 import { selectDeletedTurn, turnDeletionDefinition } from '../src/client/turn-deletion.ts'
 import { apply } from '../src/client/index.tsx'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', async () => {
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async () => {
   const React = await import('react')
   return {
     Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) =>
@@ -106,7 +106,7 @@ describe('deleted turn presentation', () => {
       type: 'system/message', seq: 2, time: 2,
       surfaceOp: { op: 'replace', startSeq: 1, endSeq: 2 },
       sourceEventSeqs: [1],
-      data: { turn: 1, step: 1, message: createSystemMessage('', 'dsh-turn-delete') },
+      data: { turn: 1, step: 1, deletedTurn: 1, maintenance: false, message: createSystemMessage('') },
     } as unknown as Parameters<typeof turnDeletionDefinition.match>[0]
     expect(turnDeletionDefinition.match(tombstone)).toEqual({ id: '1', role: 'start' })
 
@@ -121,7 +121,7 @@ describe('deleted turn presentation', () => {
 
     const systemPrompt = {
       type: 'system/message', seq: 0, time: 0, surfaceOp: 'append',
-      data: { turn: 0, step: 0, message: createSystemMessage('you are helpful', 'system-prompt') },
+      data: { turn: 0, step: 0, message: createSystemMessage('you are helpful') },
     } as unknown as Parameters<typeof turnDeletionDefinition.match>[0]
     expect(turnDeletionDefinition.match(systemPrompt)).toBeNull()
   })

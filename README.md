@@ -13,6 +13,8 @@
 
 ## 修复
 
+0.5.0：适配 DSH 0.3.0-rc.2。修改按钮接入公开的用户消息操作插槽，保留行内编辑；同步基础组件导出和异步投影注册接口。导航与消息隐藏仍使用内部组件适配，热启用或停用插件后请刷新页面。
+
 0.4.4：修复正常系统提示清理被误认成整轮删除，导致最新问答消失、仅剩任务，并使“修改”错误地指向上一条提问的问题。前后端统一只识别带插件身份的删除标记，升级后自动重建删除状态缓存，无需修改会话日志。没有插件身份的旧 v4 空系统替换不再被当成整轮隐藏依据；原有消息替换效果仍保留。
 
 0.4.3：修复删除或修改重发后，重启时报 `system/message does not match an open turn and step` 的历史加载错误。v4 删除标记现在写入完整的独立维护轮次，并同步 DSH 0.2.1 维护锁中的轮次计数，保证继续对话不会复用轮次号。原始目标轮次单独保存，维护轮次不会进入导航或增加模型消息。适配器无法确认宿主计数结构时拒绝写入；升级宿主后需要重新验证。新增当前宿主严格持久化恢复、失败重试和继续对话回归；已有损坏日志须另行备份恢复，升级插件本身不会重写历史。
@@ -33,7 +35,7 @@ pnpm run smoke
 pnpm pack
 ```
 
-当前宿主回归另外运行 `DSH_V4_ROOT=/path/to/extracted/dsh node scripts/check-v4.mjs`（需要包含 `dsh-agent-loop`、会话格式 catalog 及其运行依赖的已解压 v4 宿主；默认使用本地 `.scratch/v4-host/dsh`）。它使用宿主官方严格恢复器和真实维护/驱动方法，验证删除、重发、失败恢复、重新加载及下一轮计数；不会调用模型服务。
+当前宿主回归另外运行 `DSH_V4_ROOT=/path/to/extracted/dsh node scripts/check-v4.mjs`（需要包含 `dsh-agent-loop`、会话格式 catalog 及其运行依赖的已解压 v4 宿主；默认使用本地 `.scratch/current-host`）。它使用宿主官方严格恢复器和真实维护/驱动方法，验证删除、重发、失败恢复、重新加载及下一轮计数；不会调用模型服务。
 
 从 GitHub 安装。仓库的 `lib` 已随提交一起维护，后续更新使用 `update --force` 获取新的提交。这样可以避免把源码目录里的开发版内核依赖加载进桌面进程：
 
@@ -49,7 +51,7 @@ dsh plugin --profile desktop update dsh-conversation-controls --force
 - `/dsh-conversation-controls/delete`：`{sessionId, assistantMessageId}`
 - `/dsh-conversation-controls/prompt`：加载 `{sessionId, action: 'load'}`；保存 `{sessionId, action: 'save', messageId, expectedSeq, text}`；重发 `{sessionId, action: 'resend', messageId, expectedSeq, text}`。重发成功返回 `submitted: true` 表示已入队并唤醒；失败提供恢复状态，结果未知时不自动重试。
 
-提问内按钮通过可撤销的 DSH 0.2.x 用户节点适配器定位；弹窗使用会话级 factory，旧消息移除后仍可显示提交结果。
+提问内按钮通过公开用户消息操作插槽挂载，行内编辑保留可撤销的用户节点适配；弹窗使用会话级 factory，旧消息移除后仍可显示提交结果。
 
 ## 来源
 

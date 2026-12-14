@@ -6,17 +6,21 @@ import {
   createUserMessage,
   MessageId,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore, { Session, SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import type { Session } from '@deepseek-ai/dsh-session'
+import { createSession } from './session-fixture.ts'
 import { describe, expect, it } from 'vitest'
 import { loadLastPrompt, saveLastPrompt } from '../src/prompt-edit.ts'
 import {
   deleteTurn,
+  deletedTurnOf,
   isTurnDeleteEvent,
   tombstoneSource,
   TurnDeleteError,
 } from '../src/turn-delete.ts'
 
-type TestSession = ReturnType<Context['sessions']['create']>
+type TestSession = Session
 
 const BUSY_MESSAGE = 'agent "test" already has active work'
 
@@ -25,6 +29,7 @@ function idleAgent(session: TestSession, overrides: Partial<Agent> = {}): Agent 
     id: session.id,
     session,
     status: 'idle',
+    phase: { kind: 'maintenance', lastTurn: Math.max(0, ...session.snapshotEvents().filter(event => event.type === 'turn/start').map(event => event.data.turn)) },
     options: {},
     ctx: new Context(),
     inbox: {} as Agent['inbox'],
@@ -47,6 +52,9 @@ function appendTurn(
 ) {
   session.append('turn/start', { turn })
   session.append('step/start', { turn, step: 1 })
+  if (session.surface.nodes.length === 0) session.append('system/message', {
+    turn, step: 1, message: createSystemMessage(''),
+  }, { surfaceOp: 'append' })
   const user = session.append('user/message', createUserMessage({
     content: [{ type: 'text', text: question }],
     source: { kind: 'user' },
@@ -74,7 +82,7 @@ describe('deleteTurn', () => {
   it('removes one middle turn from the model surface and survives replay', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('middle-turn'))
+    const session = createSession(ctx, SessionId('middle-turn'))
     appendTurn(session, 1, 'q1', 'a1')
     const middle = appendTurn(session, 2, 'q2-secret', 'a2-secret')
     appendTurn(session, 3, 'q3', 'a3')
@@ -88,7 +96,7 @@ describe('deleteTurn', () => {
     expect(tombstone.type).toBe('system/message')
     expect(isTurnDeleteEvent(tombstone)).toBe(true)
     if (tombstone.type === 'system/message') {
-      expect(tombstone.data.turn).toBe(2)
+      expect(deletedTurnOf(tombstone)).toBe(2)
       expect(tombstone.data.message.content).toEqual([])
       expect(tombstone.surfaceOp).toMatchObject({ op: 'replace' })
     }
@@ -96,19 +104,19 @@ describe('deleteTurn', () => {
     expect(session.surface.nodes).not.toContain(middle.assistant.seq)
     expect(textBlocks(session)).toEqual(['q1', 'a1', 'q3', 'a3'])
 
-    const replayed = Session.create(SessionId('middle-turn-replay'), structuredClone(session.snapshotEvents()))
+    const replayed = createSession(ctx, SessionId('middle-turn-replay'), { seed: structuredClone(session.snapshotEvents()) })
     expect(textBlocks(replayed)).toEqual(['q1', 'a1', 'q3', 'a3'])
   })
 
   it('deletes a first turn whose bracket contains the protected system-prompt node', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('first-turn'))
+    const session = createSession(ctx, SessionId('first-turn'))
     session.append('turn/start', { turn: 1 })
     const prompt = session.append('system/message', {
       turn: 1,
       step: 1,
-      message: createSystemMessage('you are helpful', 'system-prompt'),
+      message: createSystemMessage('you are helpful'),
     }, { surfaceOp: 'append' })
     session.append('step/start', { turn: 1, step: 1 })
     session.append('user/message', createUserMessage({
@@ -138,7 +146,7 @@ describe('deleteTurn', () => {
   it('is idempotent for a stale retry', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('retry'))
+    const session = createSession(ctx, SessionId('retry'))
     const target = appendTurn(session, 1, 'q', 'a')
     const agent = idleAgent(session)
 
@@ -153,7 +161,7 @@ describe('deleteTurn', () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
 
-    const open = ctx.sessions.create(SessionId('open'))
+    const open = createSession(ctx, SessionId('open'))
     open.append('turn/start', { turn: 1 })
     open.append('step/start', { turn: 1, step: 1 })
     const assistant = open.append('assistant/message', {
@@ -168,11 +176,11 @@ describe('deleteTurn', () => {
     await expect(deleteTurn(ctx, idleAgent(open), assistant.data.message.id))
       .rejects.toMatchObject({ code: 'TURN_NOT_CLOSED' } satisfies Partial<TurnDeleteError>)
 
-    const compacted = ctx.sessions.create(SessionId('compacted'))
+    const compacted = createSession(ctx, SessionId('compacted'))
     const target = appendTurn(compacted, 1, 'secret', 'answer')
     compacted.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'summary' }],
-      source: { kind: 'plugin', plugin: 'compact' },
+      source: { kind: 'model', provider: 'test', model: 'compact' },
     }), {
       surfaceOp: { op: 'replace', startSeq: target.user.seq, endSeq: target.assistant.seq },
       sourceEventSeqs: [target.user.seq, target.assistant.seq],
@@ -187,7 +195,7 @@ describe('deleteTurn', () => {
   it('reports an internal failure as DELETE_FAILED, never as AGENT_BUSY', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('internal'))
+    const session = createSession(ctx, SessionId('internal'))
     const target = appendTurn(session, 1, 'q', 'a')
     const agent = idleAgent(session, {
       runMaintenance: () => { throw new Error('surface replace: start seq 7 not found in surface') },
@@ -200,7 +208,7 @@ describe('deleteTurn', () => {
   it('reports AGENT_BUSY only while a durable turn is still open', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('busy-open'))
+    const session = createSession(ctx, SessionId('busy-open'))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
     const assistant = session.append('assistant/message', {
@@ -224,7 +232,7 @@ describe('deleteTurn', () => {
   it('never bypasses another maintenance job even with no open turn', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('stuck-status'))
+    const session = createSession(ctx, SessionId('stuck-status'))
     const target = appendTurn(session, 1, 'q', 'a')
     const agent = idleAgent(session, {
       status: 'running',
@@ -239,7 +247,7 @@ describe('deleteTurn', () => {
   it('can delete a turn after its user prompt was edited repeatedly', async () => {
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('edited-turn'))
+    const session = createSession(ctx, SessionId('edited-turn'))
     const target = appendTurn(session, 1, 'original question', 'answer')
     const agent = idleAgent(session)
     const draft = await loadLastPrompt(ctx, agent)
@@ -261,7 +269,7 @@ describe('deleteTurn', () => {
 
     const ctx = new Context()
     await ctx.plugin(SessionStore)
-    const session = ctx.sessions.create(SessionId('source-kind'))
+    const session = createSession(ctx, SessionId('source-kind'))
     const target = appendTurn(session, 1, 'q', 'a')
 
     const receipt = await deleteTurn(ctx, idleAgent(session), target.assistant.data.message.id)

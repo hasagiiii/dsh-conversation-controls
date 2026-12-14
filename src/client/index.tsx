@@ -7,7 +7,7 @@ import type { PromptEditResponse } from './PromptEditAction.tsx'
 import { REQUEST_RESULT_UNKNOWN, TurnDeleteAction, type DeleteTurnResponse } from './TurnDeleteAction.tsx'
 import { selectDeletedTurn, turnDeletionDefinition } from './turn-deletion.ts'
 import { installTurnNavigationFilter } from './turn-navigation.tsx'
-import { installPromptEditPlacement, PROMPT_EDIT_FACTORY } from './prompt-edit-placement.tsx'
+import { installPromptEditPlacement, PROMPT_EDIT_FACTORY, PromptEditButtonMount } from './prompt-edit-placement.tsx'
 import { PromptResendAction, type PromptResendResponse } from './PromptResendAction.tsx'
 
 const NS = 'turn-delete'
@@ -64,7 +64,8 @@ export function apply(ctx: ClientContext): void {
           postJson<PromptResendResponse>(PROMPT_EDIT_PATH, { sessionId, action: 'resend', messageId, expectedSeq, text }, 'prompt resend'),
       }),
     }, PromptResendAction)
-
+    ctx.slots.inject('conversation.chat.user-actions', () =>
+      ctx.slots.register({ name: 'conversation.chat.user-actions', id: 'prompt-edit', order: 90 }, PromptEditButtonMount))
   }
   ctx.effect(() => {
     const restoreNavigation = installTurnNavigationFilter(ctx.slots)

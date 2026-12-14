@@ -35,5 +35,5 @@ export const deletedTurnsProjectionDefinition = {
 
 /** Structural service face keeps the plugin loadable on pre-projection hosts. */
 export interface DeletedTurnsProjectionRegistry {
-  register(definition: typeof deletedTurnsProjectionDefinition): () => void
+  register(definition: typeof deletedTurnsProjectionDefinition): PromiseLike<unknown> | (() => void)
 }

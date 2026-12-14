@@ -1,32 +1,39 @@
 /**
  * Strict v4 artifact regression, using an extracted REAL DSH host.
  * Usage: DSH_V4_ROOT=/path/to/extracted/dsh node scripts/check-v4.mjs
- * Build lib first. Defaults to .scratch/v4-host/dsh. No network or model API.
+ * Build lib first. Defaults to .scratch/current-host. No network or model API.
  * Optional: DSH_V4_BASELINE_LIB=/path/to/old/index.js tests the actual old
  * bundle as an additional negative control (the old-shape control always runs).
  * All @deepseek-ai imports (including those in the built plugin) are resolved
  * against that host; silently testing the old devDependencies is forbidden.
  */
 import assert from 'node:assert/strict'
-import { createRequire, registerHooks } from 'node:module'
+import { createRequire, registerHooks, stripTypeScriptTypes } from 'node:module'
+import { readFileSync } from 'node:fs'
 import { readFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const hostRoot = path.resolve(process.env.DSH_V4_ROOT ?? path.join(root, '.scratch/v4-host/dsh'))
+const hostRoot = path.resolve(process.env.DSH_V4_ROOT ?? path.join(root, '.scratch/current-host'))
 const hostRequire = createRequire(path.join(hostRoot, 'package.json'))
 registerHooks({ resolve(specifier, context, nextResolve) {
-  if (specifier.startsWith('@deepseek-ai/')) {
+  if (specifier.startsWith('@deepseek-ai/') && !context.parentURL?.startsWith(pathToFileURL(hostRoot + path.sep).href)) {
     return nextResolve(specifier, { ...context, parentURL: pathToFileURL(path.join(hostRoot, 'package.json')).href })
   }
   return nextResolve(specifier, context)
+}, load(url, context, nextLoad) {
+  if (url.startsWith(pathToFileURL(hostRoot + path.sep).href) && url.endsWith('.ts')) {
+    return { format: 'module', source: stripTypeScriptTypes(readFileSync(fileURLToPath(url), 'utf8')), shortCircuit: true }
+  }
+  return nextLoad(url, context)
 } })
-const [kernel, llm, { sessionFormatCatalog: catalog }, plugin] = await Promise.all([
+const [kernel, llm, { sessionFormatCatalog: catalog }, plugin, { Session }, { ArraySessionData }] = await Promise.all([
   import('@deepseek-ai/dsh-session'), import('@deepseek-ai/dsh-llm'),
   import('@deepseek-ai/dsh-session-format-catalog'), import('../lib/index.js'),
+  import('@deepseek-ai/dsh-session-store'), import('@deepseek-ai/dsh-session-data'),
 ])
-const { Session, SessionId, SessionLogOffset, SESSION_FORMAT_VERSION } = kernel
+const { SessionId, SessionLogOffset, SESSION_FORMAT_VERSION, checkSessionLog } = kernel
 const { createSystemMessage, createUserMessage, createAssistantMessage } = llm
 assert.equal(SESSION_FORMAT_VERSION, 4, 'DSH_V4_ROOT must contain a v4 host')
 for (const name of ['deleteTurn', 'saveLastPrompt', 'loadLastPrompt', 'resendLastPrompt']) {
@@ -65,7 +72,8 @@ function events(session) { return session.snapshotEvents() }
 function lastTurn(session) { return events(session).findLast(e => e.type === 'turn/start')?.data.turn ?? 0 }
 function newSession(name) {
   const id = SessionId(`check-v4-${name}`)
-  return Session.create(id, [], { version: 4, id, createdAt: Date.now(), isSeeded: false, delegationDepth: 0 })
+  const header = { version: 4, id, createdAt: Date.now(), isSeeded: false, delegationDepth: 0 }
+  return Session.fromData(new ArraySessionData(checkSessionLog(id, header, [], SessionLogOffset(0), 'snapshot'), {}), { mode: 'create' })
 }
 function appendTurn(session, question, answer, { continuation = false } = {}) {
   const turn = lastTurn(session) + 1
@@ -96,8 +104,9 @@ function restore(text) {
   const reader = catalog.createRestore(header, { validation: 'current', recovery: 'strict' })
   for (const row of rows) reader.decodeRow(row)
   const artifact = reader.finish() // invokes official restoreCurrent/lifecycle validation
-  return Session.fromRestore(SessionId(artifact.header.id), artifact.events, artifact.header,
-    SessionLogOffset(artifact.inheritedEventCount), 'detached')
+  const checked = checkSessionLog(SessionId(artifact.header.id), artifact.header, artifact.events,
+    SessionLogOffset(artifact.inheritedEventCount), 'snapshot')
+  return Session.fromData(new ArraySessionData(checked, {}), { mode: 'restore' })
 }
 let serial = 0
 async function roundTrip(session, label) {
@@ -120,7 +129,7 @@ function fixture(session) {
   } }
   const sent = []
   const agent = Object.create(HostAgent.prototype)
-  Object.assign(agent, { session, id: session.id, options: {},
+  Object.assign(agent, { session, id: session.id, options: {}, lifetimeSignal: new AbortController().signal,
     phase: { kind: 'idle', lastTurn: lastTurn(session) }, activityDone: Promise.resolve(),
     inbox: { nextTurn: [], nextStep: [] }, dispatch: { emit() {} },
     loopCtx: { agents: { withInitiator: (_agent, callback) => callback() } },
@@ -174,14 +183,16 @@ function assertBoundaries(session, targetTurns) {
   assert.deepEqual(hiddenTurns(session), [], 'host cleanup must not hide the latest question/answer')
   const reopened = await roundTrip(session, 'system-cleanup-reopen')
   const { Context } = await import('@deepseek-ai/cordis')
-  const { SessionProjectionRegistry } = await import('@deepseek-ai/dsh-session-projection')
+  const { SessionStateRegistry } = await import('@deepseek-ai/dsh-session-data/src/state.ts')
   const projectionContext = new Context()
-  const registry = new SessionProjectionRegistry(projectionContext)
-  registry.register(deletionProjection)
+  const registry = new SessionStateRegistry()
+  registry.retain(projectionContext, deletionProjection)
   const stale = { [deletionProjection.key]: { ver: 2, seq: events(reopened).at(-1).seq, val: [2] } }
-  const refreshed = registry.restore(stale, events(reopened), 0, reopened.header, reopened.inheritedEventCount)
-  assert.deepEqual(refreshed.snapshot.values[deletionProjection.key], [], 'old cached false deletion must rebuild')
-  assert.equal(refreshed.checkpoint[deletionProjection.key].ver, deletionProjection.stateVersion)
+  assert.equal(registry.decodeCheckpoint(stale), undefined, 'old cached false deletion must be rejected')
+  registry.restoreFromCheckpoint(reopened, stale)
+  const refreshed = registry.getStates(reopened)
+  assert.deepEqual(refreshed.states[deletionProjection.key], [], 'old cached false deletion must rebuild')
+  assert.equal(refreshed.meta[deletionProjection.key].stateVersion, deletionProjection.stateVersion)
   const f = fixture(reopened)
   const prompt = await plugin.loadLastPrompt(f.ctx, f.agent)
   assert.equal(prompt.messageId, human.data.id)

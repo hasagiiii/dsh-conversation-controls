@@ -113,6 +113,25 @@ describe('whole-log deleted-turn projection', () => {
     }
   })
 
+  it('waits for asynchronous state registration and propagates its failure to the child loader', async () => {
+    let rejectRegistration!: (error: Error) => void
+    const registration = new Promise<void>((_resolve, reject) => { rejectRegistration = reject })
+    let loading!: Promise<void>
+    apply({
+      inject(_dependencies: unknown, callback: (scope: unknown) => Promise<void>) {
+        loading = callback({ sessionProjections: { register: () => registration } })
+      },
+      effect() {},
+    } as unknown as Context)
+    let settled = false
+    void loading.then(() => { settled = true }, () => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    const failure = new Error('state registration failed')
+    rejectRegistration(failure)
+    await expect(loading).rejects.toBe(failure)
+  })
+
   it('keeps routes active without projections and registers when the optional service appears', async () => {
     const ctx = new Context()
     const routes: unknown[] = []

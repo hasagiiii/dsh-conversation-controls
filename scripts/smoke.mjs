@@ -8,8 +8,10 @@
  */
 import { EventEmitter } from 'node:events'
 import { Context } from '@deepseek-ai/cordis'
-import { createAssistantMessage, createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { createAssistantMessage, createSystemMessage, createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
+import { SessionId, SessionLogOffset, checkSessionLog, SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { apply, isTurnDeleteEvent, tombstoneSource, TURN_DELETE_PATH } from '../lib/index.js'
 
 function assert(condition, message) {
@@ -19,6 +21,9 @@ function assert(condition, message) {
 function appendTurn(session, turn, question, answer) {
   session.append('turn/start', { turn })
   session.append('step/start', { turn, step: 1 })
+  if (session.surface.nodes.length === 0) session.append('system/message', {
+    turn, step: 1, message: createSystemMessage(''),
+  }, { surfaceOp: 'append' })
   session.append('user/message', createUserMessage({
     content: [{ type: 'text', text: question }],
     source: { kind: 'user' },
@@ -71,7 +76,12 @@ class FakeResponse {
 const ctx = new Context()
 await ctx.plugin(SessionStore)
 
-const session = ctx.sessions.create(SessionId('smoke-turn-delete'))
+const id = SessionId('smoke-turn-delete')
+const header = { version: SESSION_FORMAT_VERSION, id, createdAt: Date.now(), isSeeded: false, delegationDepth: 0 }
+const data = new ArraySessionData(checkSessionLog(id, header, [], SessionLogOffset(0), 'snapshot'), {})
+const session = ctx.sessions.prepare(data, { mode: 'create' })
+ctx.sessions.enter(session)
+ctx.sessions.announce(session)
 appendTurn(session, 1, 'q1', 'a1')
 const middle = appendTurn(session, 2, 'q2-secret', 'a2-secret')
 appendTurn(session, 3, 'q3', 'a3')
@@ -96,7 +106,12 @@ const agent = {
   inbox: {},
   cancel: () => {},
   whenIdle: () => Promise.resolve(),
-  runMaintenance: task => task(new AbortController().signal),
+  phase: { kind: 'idle', lastTurn: 3 },
+  async runMaintenance(task) {
+    this.phase = { kind: 'maintenance', lastTurn: this.phase.lastTurn }
+    try { return await task(new AbortController().signal) }
+    finally { this.phase = { kind: 'idle', lastTurn: this.phase.lastTurn } }
+  },
   send: () => {},
   followup: () => {},
   steer: () => {},

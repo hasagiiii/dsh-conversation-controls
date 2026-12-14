@@ -1,6 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
-import { createUserMessage } from '@deepseek-ai/dsh-llm'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from './session-fixture.ts'
+import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it } from 'vitest'
 import { handleTurnDelete, handlePromptEdit, requestJson } from '../src/http.ts'
 
@@ -18,12 +20,16 @@ describe('conversation controls HTTP', () => {
   it.each([false, true])('routes resend and exposes accurate recovery on failure=%s', async fail => {
     const local = new Context()
     await local.plugin(SessionStore)
-    const session = local.sessions.create(SessionId(`http-resend-${fail}`))
+    const session = createSession(local, SessionId(`http-resend-${fail}`))
     session.append('turn/start', { turn: 1 })
     session.append('step/start', { turn: 1, step: 1 })
+    session.append('system/message', { turn: 1, step: 1, message: createSystemMessage('') }, { surfaceOp: 'append' })
     const prompt = session.append('user/message', createUserMessage({ content: [{ type: 'text', text: 'old' }], source: { kind: 'user' } }), { surfaceOp: 'append' })
+    session.append('step/end', { turn: 1, step: 1 })
+    session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     let sent = 0
     const agent = { session, status: 'idle', options: {}, inbox: { nextTurn: [], nextStep: [] },
+      phase: { kind: 'maintenance', lastTurn: 1 },
       runMaintenance: (job: (signal: AbortSignal) => Promise<unknown>) => job(new AbortController().signal),
       send: () => { sent += 1 },
     }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm'
 import { concealTurnFromAction } from './DeletedTurnMarker.tsx'
 import { FallbackTrashIcon, TrashIcon } from './trash-icon.tsx'

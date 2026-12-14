@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MessageId } from '@deepseek-ai/dsh-llm'
 import type { PromptEditResponse, PromptSnapshot } from './PromptEditAction.tsx'
 import type { PromptEditKey } from './locales.ts'
@@ -11,8 +11,8 @@ export type PromptResendResponse =
     prompt: PromptSnapshot; phase: 'save' | 'prepare' | 'submit' | 'persist'; submitted: boolean | 'unknown'; retryable: boolean
   } } }
 /**
- * Where the latest user row lets this factory render: `element` sits right
- * before the row's Copy control (the Edit button), `editorElement` is an empty
+ * Where the latest user row lets this factory render: `element` belongs to the
+ * public user-actions slot (the Edit button), `editorElement` is an empty
  * sibling of the row that replaces it while the prompt is edited in place.
  */
 export interface PromptButtonTarget { element: HTMLElement; editorElement: HTMLElement | null; buttonClass: string; messageId: string }
@@ -142,7 +142,10 @@ export function PromptResendAction({ messageId, buttonTarget, onEditingChange, l
   return <>
     {target !== null && createPortal(<Tooltip label={running ? t('edit.action.busy') : t('edit.resend.action')} side="bottom">
       <button type="button" className={target.buttonClass} aria-label={t('edit.resend.action')} disabled={running || pending || editing !== null}
-        onClick={() => { void load() }} style={{ opacity: running || pending ? 0.45 : undefined }}>
+        onClick={() => { void load() }} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+          width: 28, height: 28, padding: 0, border: 'none', borderRadius: 6, background: 'transparent',
+          color: 'var(--dsw-alias-label-tertiary)', cursor: running || pending ? 'default' : 'pointer',
+          opacity: running || pending ? 0.45 : undefined }}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d="m15 4 5 5M4 20l5-1L20 8a2.1 2.1 0 0 0-5-5L4 14z" />
         </svg>

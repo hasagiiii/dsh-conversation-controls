@@ -3,7 +3,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createSystemMessage, type MessageId, type SystemMessage } from '@deepseek-ai/dsh-llm'
 import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { isPromptEditEvent } from './prompt-edit.ts'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session/surface'
+import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
 import {
   SYSTEM_PROMPT_SOURCE_KIND,
   TOMBSTONE_PLUGIN,

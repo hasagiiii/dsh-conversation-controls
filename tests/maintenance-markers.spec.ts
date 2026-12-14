@@ -1,18 +1,20 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import { createSession } from './session-fixture.ts'
 import { describe, expect, it } from 'vitest'
 import { appendDeletionMarker } from '../src/turn-delete.ts'
 
 async function fixture({ closed = true, head = true } = {}) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
-  const session = ctx.sessions.create(SessionId('maintenance-markers'))
+  const session = createSession(ctx, SessionId('maintenance-markers'))
   session.append('turn/start', { turn: 1 })
   session.append('step/start', { turn: 1, step: 1 })
   if (head) session.append('system/message', {
-    turn: 1, step: 1, message: createSystemMessage('instructions', 'system-prompt'),
+    turn: 1, step: 1, message: createSystemMessage('instructions'),
   }, { surfaceOp: 'append' })
   const prompt = session.append('user/message', createUserMessage({
     content: [{ type: 'text', text: 'old prompt' }], source: { kind: 'user' },
@@ -31,7 +33,7 @@ async function fixture({ closed = true, head = true } = {}) {
   return { session, agent, prompt }
 }
 
-const message = () => createSystemMessage('', 'dsh-turn-delete')
+const message = () => createSystemMessage('')
 
 describe('v4 deletion lifecycle', () => {
   it('writes a complete fresh lifecycle while preserving an empty model replacement', async () => {

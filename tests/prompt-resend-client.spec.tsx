@@ -4,14 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MessageId } from '@deepseek-ai/dsh-llm'
 import { PromptResendAction, type PromptResendActionProps, type PromptResendResponse } from '../src/client/PromptResendAction.tsx'
-import { latestPromptId, withLatestPrompt, withPromptEditButton, installPromptEditPlacement } from '../src/client/prompt-edit-placement.tsx'
+import { latestPromptId, withLatestPrompt, withPromptEditButton, installPromptEditPlacement, PromptEditButtonMount } from '../src/client/prompt-edit-placement.tsx'
 import type { NavigationViewProps } from '../src/client/turn-navigation.tsx'
 import { zh } from '../src/client/locales.ts'
 import { apply } from '../src/client/index.tsx'
 import type { ClientContext } from '../src/client/context.ts'
 import { turnDeletionDefinition } from '../src/client/turn-deletion.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
   Button: ({ children, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => createElement('button', props, children),
   Tooltip: ({ children }: { children: ReactNode }) => children,
   IconTrashOutlineRegular: () => null,
@@ -150,11 +150,11 @@ describe('latest prompt placement', () => {
     expect(latestPromptId({ ...snapshot, timeline: { turns: new Map([[2, { data: new Map([['turn-delete', { hidden: true }]]) }]]) } })).toBe('older')
     expect(latestPromptId({ order: [], nodes })).toBeNull()
   })
-  it('inserts only before the latest copy control and follows new latest identity', () => {
+  it('uses the public action slot without host CSS or copy labels and follows latest identity', () => {
     const copy = vi.fn()
-    const User = withPromptEditButton(({ node }: NavigationViewProps) => <div className="hash_userRow" data-testid={(node as { id: string }).id}>
+    const User = withPromptEditButton(({ node }: NavigationViewProps) => <div data-testid={(node as { id: string }).id}>
       <div>Prompt content <button aria-label="copy">attachment</button></div>
-      <div className="hash_actions"><time>12:00</time><button className="hash_action" aria-label="copy" onClick={copy}>copy</button></div>
+      <div className="public-actions"><time>12:00</time><PromptEditButtonMount messageId={(node as { id: string }).id} /><button aria-label="copy" onClick={copy}>copy</button></div>
     </div>)
     const Chat = withLatestPrompt(() => <>{['a', 'b'].map(key => <User key={key} node={nodes.get(key)} t={(key: string) => key} />)}</>)
     const factory = (_name: string, props: Record<string, unknown>) => <PromptResendAction {...props as unknown as PromptResendActionProps}
@@ -165,7 +165,7 @@ describe('latest prompt placement', () => {
     expect(within(screen.getByTestId('older')).queryByRole('button', { name: '修改' })).toBeNull()
     const button = within(newest).getByRole('button', { name: '修改' })
     expect(button.parentElement?.nextElementSibling?.getAttribute('aria-label')).toBe('copy')
-    fireEvent.click(newest.querySelector('.hash_actions > button')!)
+    fireEvent.click(newest.querySelector('.public-actions > button')!)
     expect(copy).toHaveBeenCalledOnce()
     rerender(<Chat useChat={select => select(olderSnapshot)} renderFactorySlot={factory} />)
     expect(within(newest).queryByRole('button', { name: '修改' })).toBeNull()
@@ -174,7 +174,7 @@ describe('latest prompt placement', () => {
   it('replaces only the latest bubble with the inline editor and restores it on cancel', async () => {
     const User = withPromptEditButton(({ node }: NavigationViewProps) => <div className="hash_userRow" data-testid={(node as { id: string }).id}>
       <div>Prompt content</div>
-      <div className="hash_actions"><button className="hash_action" aria-label="copy">copy</button></div>
+      <div className="hash_actions"><PromptEditButtonMount messageId={(node as { id: string }).id} /><button className="hash_action" aria-label="copy">copy</button></div>
     </div>)
     const Chat = withLatestPrompt(() => <>{['a', 'b'].map(key => <section key={key} data-row={key}><User node={nodes.get(key)} t={(key: string) => key} /></section>)}</>)
     const factory = (_name: string, props: Record<string, unknown>) => <PromptResendAction {...props as unknown as PromptResendActionProps}

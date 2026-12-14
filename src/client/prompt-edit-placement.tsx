@@ -20,6 +20,23 @@ const LatestPrompt = createContext<{
   editing: string | null
   setTarget: Dispatch<SetStateAction<PromptButtonTarget | null>>
 } | null>(null)
+const PromptEditor = createContext<{ current: HTMLDivElement | null } | null>(null)
+
+/** Mount inside the host's public user-actions slot, without querying host DOM. */
+export function PromptEditButtonMount({ messageId }: { messageId: string }) {
+  const context = useContext(LatestPrompt)
+  const editor = useContext(PromptEditor)
+  const mount = useRef<HTMLSpanElement>(null)
+  const active = context !== null && messageId === context.latest
+  const setTarget = context?.setTarget
+  useLayoutEffect(() => {
+    if (!active || mount.current === null) return
+    const element = mount.current
+    setTarget?.({ element, editorElement: editor?.current ?? null, buttonClass: '', messageId })
+    return () => setTarget?.(current => current?.element === element ? null : current)
+  }, [active, messageId, editor, setTarget])
+  return active ? <span ref={mount} data-prompt-edit-mount="" style={{ display: 'inline-flex' }} /> : null
+}
 
 /** Read inside the selector: the host's node store is mutable. */
 export function latestPromptId(snapshot: PromptChatSnapshot): string | null {
@@ -57,38 +74,15 @@ export function withPromptEditButton(Component: ComponentType<NavigationViewProp
   return function PromptRow(props: NavigationViewProps) {
     const context = useContext(LatestPrompt)
     const node = props.node as UserNode | undefined
-    const t = props.t as ((key: string) => string) | undefined
-    const copyLabel = t?.('copy')
-    const copiedLabel = t?.('copied')
-    const root = useRef<HTMLDivElement>(null)
     const editor = useRef<HTMLDivElement>(null)
-    const setTarget = context?.setTarget
     const active = context !== null && node?.id === context.latest && context.latest !== null
     const editing = active && context.editing === node?.id
-    useLayoutEffect(() => {
-      if (!active || root.current === null || editor.current === null || copyLabel === undefined || copiedLabel === undefined) return
-      // Match the copy control itself, scoped to this exact user row. Never
-      // select an attachment's copy control or move any React-owned host node.
-      const actions = root.current.querySelector('[class$="_userRow"] > [class*="_actions"]')
-      const copy = actions === null ? undefined : [...actions.querySelectorAll('button')].find(button =>
-        button.getAttribute('aria-label') === copyLabel || button.getAttribute('aria-label') === copiedLabel)
-      if (copy?.parentElement === null || copy === undefined) return
-      const element = document.createElement('span')
-      element.dataset.promptEditMount = ''
-      element.style.display = 'inline-flex'
-      copy.parentElement.insertBefore(element, copy)
-      setTarget?.({ element, editorElement: editor.current, buttonClass: copy.className, messageId: node!.id })
-      return () => {
-        element.remove()
-        setTarget?.(current => current?.element === element ? null : current)
-      }
-    }, [active, node?.id, copyLabel, copiedLabel, setTarget])
     // Hide (never unmount) the host row while editing so its state, the Copy
     // control and the button mount survive a cancel.
-    return <>
-      <div ref={root} style={editing ? hiddenStyle : contentsStyle}>{createElement(Component, props)}</div>
+    return <PromptEditor.Provider value={editor}>
       {active && <div ref={editor} data-prompt-editor-mount="" style={editing ? editorMountStyle : hiddenStyle} />}
-    </>
+      <div style={editing ? hiddenStyle : contentsStyle}>{createElement(Component, props)}</div>
+    </PromptEditor.Provider>
   }
 }
 
@@ -96,7 +90,7 @@ const contentsStyle = { display: 'contents' } as const
 const hiddenStyle = { display: 'none' } as const
 const editorMountStyle = { display: 'block', width: '100%', minWidth: 0 } as const
 
-/** Reversible adapter for DSH 0.2.x, which has no user-message actions slot. */
+/** Preserve the inline editor and session-scoped recovery state around host rows. */
 export function installPromptEditPlacement(slots: NavigationSlots): () => void {
   if (slots.entries === undefined) return () => {}
   const patched = new Map<ReturnType<NonNullable<NavigationSlots['entries']>>[number], {
