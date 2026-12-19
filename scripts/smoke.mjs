@@ -120,13 +120,14 @@ const agent = {
 
 apply(ctx)
 assert(route?.path === TURN_DELETE_PATH, `route registered at ${String(route?.path)}`)
+const owner = { principal: { kind: 'owner' } }
 
 const request = new FakeRequest(JSON.stringify({
   sessionId: session.id,
   assistantMessageId: middle.data.message.id,
 }))
 const response = new FakeResponse()
-const handled = route.handler(request, response)
+const handled = route.handler(request, response, owner)
 request.send()
 await handled
 
@@ -156,7 +157,7 @@ const missing = new FakeRequest(JSON.stringify({
   assistantMessageId: MessageId('nope'),
 }))
 const missingResponse = new FakeResponse()
-const missingHandled = route.handler(missing, missingResponse)
+const missingHandled = route.handler(missing, missingResponse, owner)
 missing.send()
 await missingHandled
 assert(missingResponse.status === 409, `unknown session returned HTTP ${String(missingResponse.status)}`)

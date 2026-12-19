@@ -2,7 +2,11 @@
 
 [English](README.en.md) | 中文
 
-本地插件 `dsh-conversation-controls`，由 `dsh-turn-delete` 0.2.5 扩展而来。
+DSH 插件 `dsh-conversation-controls`，由 `dsh-turn-delete` 0.2.5 扩展而来。
+
+## 兼容性
+
+0.5.1 面向 DSH 0.3.0-rc.4，声明 `engines.dsh: ^0.3.0-rc.4`：接受该预发布版本、后续 0.3.x 版本，不接受 0.2.x 或 0.4.0。其他 0.3.x 版本仍需验证实际 API 兼容性。DSH 优先使用该声明检查兼容性；0.4.1 的旧 DSH peer 范围会被新版拒绝加载。
 
 ## 功能
 
@@ -25,10 +29,28 @@
 
 HTTP 请求读取改用异步迭代，兼容 WSL 路由读取并重放请求体，解决删除弹窗停留在“正在删除…”的问题。客户端请求超时会结束等待并显示提示。所有写入都经过维护锁和持久化刷新，锁不可用时不会绕过锁直接修改会话。
 
-## 开发与安装
+## 从 GitHub 安装
+
+使用 [hasagiiii/dsh-conversation-controls](https://github.com/hasagiiii/dsh-conversation-controls) 的固定 Git tag。0.5.1 发布并推送 `v0.5.1` tag 后，可在 DSH 中请求安装以下来源，由插件管理器完成安装和启用：
+
+```text
+git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.1
+```
+
+也可在终端执行：
 
 ```sh
-pnpm install
+dsh plugin --profile desktop add -w "git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.1"
+```
+
+CLI 命令把包添加到 `desktop` profile；随后在插件管理中启用 `dsh-conversation-controls` bundle（或将其加入 profile 的 `dsh.profile.bundles`）。按插件管理器返回的状态完成后续操作；只有提示需要重启时才重启。若旧版仍安装，应移除 `dsh-turn-delete` 的 bundle，以免出现重复控件。
+
+发布 tag 必须包含预构建的 `lib`，安装者无需链接本地源码目录或自行构建。该版本未发布到 npm。
+
+## 开发与验证
+
+```sh
+pnpm install --frozen-lockfile
 pnpm run build
 pnpm test
 pnpm run smoke
@@ -37,22 +59,15 @@ pnpm pack
 
 当前宿主回归另外运行 `DSH_V4_ROOT=/path/to/extracted/dsh node scripts/check-v4.mjs`（需要包含 `dsh-agent-loop`、会话格式 catalog 及其运行依赖的已解压 v4 宿主；默认使用本地 `.scratch/current-host`）。它使用宿主官方严格恢复器和真实维护/驱动方法，验证删除、重发、失败恢复、重新加载及下一轮计数；不会调用模型服务。
 
-从 GitHub 安装。仓库的 `lib` 已随提交一起维护，后续更新使用 `update --force` 获取新的提交。这样可以避免把源码目录里的开发版内核依赖加载进桌面进程：
-
-```sh
-dsh plugin --profile desktop add -w git+https://github.com/hasagiiii/dsh-conversation-controls.git#main
-dsh plugin --profile desktop update dsh-conversation-controls --force
-```
-
-将 `dsh-conversation-controls` 加入 profile 的 `dsh.profile.bundles` 后重启桌面应用。若旧版仍安装，应移除 `dsh-turn-delete` 的 bundle，以免出现重复控件。
+开发依赖统一使用 DSH 0.3.0-rc.4、React 19、Cordis 4.2.1 和 Node 22 类型。真实安装运行时可额外运行 `node scripts/runtime-smoke.cjs` 和 `node tests/client-bundle-runtime.cjs`（需设置 `DSH_INSTALL_DIR`；ASAR 安装使用宿主 Node）。避免把带开发内核依赖的源码目录直接链接到桌面 profile。
 
 服务端接口均为 POST JSON：
 
 - `/dsh-conversation-controls/delete`：`{sessionId, assistantMessageId}`
 - `/dsh-conversation-controls/prompt`：加载 `{sessionId, action: 'load'}`；保存 `{sessionId, action: 'save', messageId, expectedSeq, text}`；重发 `{sessionId, action: 'resend', messageId, expectedSeq, text}`。重发成功返回 `submitted: true` 表示已入队并唤醒；失败提供恢复状态，结果未知时不自动重试。
 
-提问内按钮通过公开用户消息操作插槽挂载，行内编辑保留可撤销的用户节点适配；弹窗使用会话级 factory，旧消息移除后仍可显示提交结果。
+提问内按钮通过公开 `user-actions` 插槽挂载；删除展示使用列表型 `turnTail` 插槽。行内编辑保留可撤销的用户节点适配；弹窗使用会话级 factory，旧消息移除后仍可显示提交结果。
 
 ## 来源
 
-基于 [TiJun-Prime/dsh-turn-delete](https://github.com/TiJun-Prime/dsh-turn-delete)，保留 MIT 许可证。本版本未发布到 npm，可通过源码构建安装包。
+基于 [TiJun-Prime/dsh-turn-delete](https://github.com/TiJun-Prime/dsh-turn-delete)，保留 MIT 许可证。

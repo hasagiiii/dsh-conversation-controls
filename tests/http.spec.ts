@@ -4,7 +4,8 @@ import SessionStore from '@deepseek-ai/dsh-session-store'
 import { createSession } from './session-fixture.ts'
 import { createSystemMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { describe, expect, it } from 'vitest'
-import { handleTurnDelete, handlePromptEdit, requestJson } from '../src/http.ts'
+import { handleTurnDelete, handlePromptEdit, requestJson, type HttpServerLike } from '../src/http.ts'
+import { apply } from '../src/index.ts'
 
 function request(body: string, method = 'POST', contentType = 'application/json') {
   return { method, headers: { 'content-type': contentType }, readableEnded: false,
@@ -15,6 +16,7 @@ function response() {
   return { status: 0, body: '', writeHead(status: number) { this.status = status }, end(body = '') { this.body = body } }
 }
 const ctx = { agents: { get: () => undefined } } as unknown as Context
+const owner = { principal: { kind: 'owner' } }
 
 describe('conversation controls HTTP', () => {
   it.each([false, true])('routes resend and exposes accurate recovery on failure=%s', async fail => {
@@ -36,7 +38,7 @@ describe('conversation controls HTTP', () => {
     local.provide('agents', { get: () => agent } as unknown as Context['agents'])
     if (fail) local.sessions.flush = async () => { throw new Error('disk full') }
     const res = response()
-    await handlePromptEdit(local, request(JSON.stringify({ action: 'resend', sessionId: session.id, messageId: prompt.data.id, expectedSeq: Number(prompt.seq), text: 'new' })), res)
+    await handlePromptEdit(local, request(JSON.stringify({ action: 'resend', sessionId: session.id, messageId: prompt.data.id, expectedSeq: Number(prompt.seq), text: 'new' })), res, owner)
     const body = JSON.parse(res.body)
     if (fail) {
       expect(res.status).toBe(500)
@@ -56,7 +58,7 @@ describe('conversation controls HTTP', () => {
     expect(req.readableEnded).toBe(true)
     req[Symbol.asyncIterator] = async function* () { yield new TextEncoder().encode(body) }
     const res = response()
-    await handleTurnDelete(ctx, req, res)
+    await handleTurnDelete(ctx, req, res, owner)
     expect(res.status).toBe(409)
     expect(JSON.parse(res.body).error.code).toBe('TARGET_NOT_FOUND')
   })
@@ -74,15 +76,48 @@ describe('conversation controls HTTP', () => {
       [request('{}', 'GET'), 405], [request('{}', 'POST', 'text/plain'), 415],
     ] as const) {
       const res = response()
-      await handleTurnDelete(ctx, req, res)
+      await handleTurnDelete(ctx, req, res, owner)
       expect(res.status).toBe(status)
     }
   })
 
   it('returns a normal prompt response when the target session is absent', async () => {
     const res = response()
-    await handlePromptEdit(ctx, request(JSON.stringify({ action: 'load', sessionId: 'missing' })), res)
+    await handlePromptEdit(ctx, request(JSON.stringify({ action: 'load', sessionId: 'missing' })), res, owner)
     expect(res.status).toBe(409)
     expect(JSON.parse(res.body).error.code).toBe('TARGET_NOT_FOUND')
+  })
+
+  it.each([undefined, { principal: { kind: 'remote-user' } }])('rejects unprivileged peers before reading or mutating (%j)', async peer => {
+    const forbiddenContext = { agents: { get: () => { throw new Error('must not access agents') } } } as unknown as Context
+    for (const handler of [handleTurnDelete, handlePromptEdit]) {
+      const req = request(JSON.stringify({ principal: { kind: 'owner' }, sessionId: 'missing' }))
+      const res = response()
+      await handler(forbiddenContext, req, res, peer)
+      expect(res.status).toBe(403)
+      expect(JSON.parse(res.body)).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } })
+      expect(req.readableEnded).toBe(false)
+    }
+  })
+
+  it('keeps registered routes authenticated and forwards only the admitted peer', async () => {
+    const routes: Parameters<HttpServerLike['register']>[0][] = []
+    const host = {
+      agents: ctx.agents,
+      inject: () => {},
+      effect: (effect: () => unknown) => effect(),
+      webServer: { register: (route: typeof routes[number]) => { routes.push(route); return () => {} } },
+    } as unknown as Context
+    apply(host)
+    expect(routes).toHaveLength(2)
+    for (const route of routes) {
+      expect(route).not.toHaveProperty('auth') // WebServer defaults to required.
+      for (const peer of [owner, { principal: { kind: 'remote-user' } }, undefined]) {
+        const res = response()
+        await route.handler(request(JSON.stringify({ sessionId: 'missing', principal: { kind: 'owner' } })), res, peer)
+        expect(res.status).toBe(peer === owner ? 409 : 403)
+        expect(JSON.parse(res.body).error.code).toBe(peer === owner ? 'TARGET_NOT_FOUND' : 'FORBIDDEN')
+      }
+    }
   })
 })

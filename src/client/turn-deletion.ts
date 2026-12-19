@@ -47,7 +47,7 @@ export const turnDeletionDefinition: ConversationNodeDefinition<DeletedTurnState
   },
 }
 
-/** Structural owner face of the turn-tail chain slot (the plugin only reads the turn). */
+/** Structural owner face of the turn-tail list slot (the plugin only reads the turn). */
 export interface TurnTailOwner {
   readonly turn: {
     readonly data: {

@@ -2,8 +2,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, MessageId, type SystemMessage, type ContentBlock, type UserMessage } from '@deepseek-ai/dsh-llm'
 import { appendDeletionMarker, deletedTurnOf, tombstoneSource, validateDeletionMaintenance } from './turn-delete.ts'
-import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
-import { isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
+import { SessionSeq, isAppendSurfaceEvent, type SessionEvent } from '@deepseek-ai/dsh-session'
 
 const MAX_TEXT_BYTES = 256 * 1024
 

@@ -145,6 +145,12 @@ describe('latest prompt placement', () => {
     expect(latestPromptId({ ...snapshot, timeline: { turns } })).toBe('latest')
   })
 
+  it('uses durable payload identity and skips synthetic user projections on rc.4', () => {
+    const durable = { id: 'context-id', key: 'durable', kind: 'user', data: { messageId: 'message-id' } }
+    const synthetic = { id: 'synthetic-id', key: 'synthetic', kind: 'user', data: {} }
+    expect(latestPromptId({ order: ['durable', 'synthetic'], nodes: new Map<string, typeof durable | typeof synthetic>([['durable', durable], ['synthetic', synthetic]]) })).toBe('message-id')
+    expect(latestPromptId({ order: ['synthetic'], nodes: new Map([['synthetic', synthetic]]) })).toBeNull()
+  })
   it('selects from the full chat order and excludes deleted turns', () => {
     expect(latestPromptId(snapshot)).toBe('latest')
     expect(latestPromptId({ ...snapshot, timeline: { turns: new Map([[2, { data: new Map([['turn-delete', { hidden: true }]]) }]]) } })).toBe('older')

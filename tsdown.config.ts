@@ -9,6 +9,7 @@ const CLIENT_EXTERNALS = [
   '@deepseek-ai/cordis',
   '@deepseek-ai/dsh-client-runtime/client',
   '@deepseek-ai/dsh-client-ui-slots',
+  '@deepseek-ai/dsh-client-ui-slots/client',
   '@deepseek-ai/dsh-client-ui-primitives',
   '@deepseek-ai/dsh-client-ui-primitives/client',
 ]
@@ -42,6 +43,8 @@ const client: UserConfig = {
   },
   outputOptions: {
     entryFileNames: 'client.js',
+    // rc.4 permits metadata-free factories when there are no CSS/assets.
+    // Keep all runtime UI modules external: Modules resolves their /client suffix.
     banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PLUGIN_ID)}, factory: (require) => {`,
     footer: 'return module.exports; } });',
     intro: 'var module = { exports: {} }; var exports = module.exports;',

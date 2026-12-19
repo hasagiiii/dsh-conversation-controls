@@ -1,11 +1,11 @@
 import type { MessageId } from '@deepseek-ai/dsh-llm'
 import { PROMPT_EDIT_PATH, TURN_DELETE_PATH } from '../shared.ts'
 import type { ClientContext } from './context.ts'
-import { DeletedTurnMarker } from './DeletedTurnMarker.tsx'
+import { DeletedTurnContribution } from './DeletedTurnMarker.tsx'
 import { en, zh } from './locales.ts'
 import type { PromptEditResponse } from './PromptEditAction.tsx'
 import { REQUEST_RESULT_UNKNOWN, TurnDeleteAction, type DeleteTurnResponse } from './TurnDeleteAction.tsx'
-import { selectDeletedTurn, turnDeletionDefinition } from './turn-deletion.ts'
+import { turnDeletionDefinition } from './turn-deletion.ts'
 import { installTurnNavigationFilter } from './turn-navigation.tsx'
 import { installPromptEditPlacement, PROMPT_EDIT_FACTORY, PromptEditButtonMount } from './prompt-edit-placement.tsx'
 import { PromptResendAction, type PromptResendResponse } from './PromptResendAction.tsx'
@@ -90,6 +90,5 @@ export function apply(ctx: ClientContext): void {
       // plugin's whole `apply` and silently removes the delete action above too.
       id: 'turn-delete',
       order: 50,
-      select: selectDeletedTurn,
-    }, DeletedTurnMarker))
+    }, DeletedTurnContribution))
 }

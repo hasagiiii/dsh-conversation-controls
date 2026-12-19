@@ -1,5 +1,17 @@
 import { useLayoutEffect, useRef } from 'react'
-import type { DeletedTurnData } from './turn-deletion.ts'
+import { selectDeletedTurn, type DeletedTurnData, type TurnTailOwner } from './turn-deletion.ts'
+
+/** turnTail is a list in DSH 0.3: list entries receive owner props, not matched. */
+export function DeletedTurnContribution(props: TurnTailOwner & {
+  useChat?: <T>(selector: (snapshot: { timeline?: { turns: ReadonlyMap<number, TurnTailOwner['turn']> } }) => T) => T
+}) {
+  const turn = (props.turn as TurnTailOwner['turn'] & { turn: number }).turn
+  const matched = props.useChat === undefined ? selectDeletedTurn(props) : props.useChat(snapshot => {
+    const location = snapshot.timeline?.turns.get(turn)
+    return location === undefined ? null : selectDeletedTurn({ turn: location })
+  })
+  return matched === null ? null : <DeletedTurnMarker matched={matched} />
+}
 
 interface HiddenRow {
   readonly element: HTMLElement

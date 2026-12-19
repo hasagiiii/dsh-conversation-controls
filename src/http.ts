@@ -17,11 +17,17 @@ export interface HttpResponseLike {
   end(body?: string): void
 }
 
+// Structural subset of the admitted PeerScope supplied by WebServer.
+// This identity comes from the Host, never from the request body or headers.
+export interface HttpPeerLike {
+  readonly principal: { readonly kind: string }
+}
+
 export interface HttpServerLike {
   register(route: {
     kind: 'exact'
     path: string
-    handler: (request: HttpRequestLike, response: HttpResponseLike) => void | Promise<void>
+    handler: (request: HttpRequestLike, response: HttpResponseLike, peer?: HttpPeerLike) => void | Promise<void>
   }): () => void
 }
 
@@ -62,8 +68,13 @@ function respondJson(response: HttpResponseLike, status: number, value: unknown)
 async function handle(
   request: HttpRequestLike,
   response: HttpResponseLike,
+  peer: HttpPeerLike | undefined,
   action: (input: Record<string, unknown>) => Promise<unknown>,
 ): Promise<void> {
+  if (peer?.principal.kind !== 'owner') {
+    respondJson(response, 403, { ok: false, error: { code: 'FORBIDDEN', message: 'Owner peer required' } })
+    return
+  }
   if (request.method !== 'POST') {
     response.writeHead(405, { allow: 'POST' })
     response.end()
@@ -91,16 +102,16 @@ async function handle(
   }
 }
 
-export async function handleTurnDelete(ctx: Context, request: HttpRequestLike, response: HttpResponseLike): Promise<void> {
-  return handle(request, response, async input => {
+export async function handleTurnDelete(ctx: Context, request: HttpRequestLike, response: HttpResponseLike, peer?: HttpPeerLike): Promise<void> {
+  return handle(request, response, peer, async input => {
     const agent = ctx.agents.get(SessionId(stringField(input, 'sessionId')))
     if (agent === undefined) throw new TurnDeleteError('TARGET_NOT_FOUND', 'Session is not active')
     return deleteTurn(ctx, agent, MessageId(stringField(input, 'assistantMessageId')))
   })
 }
 
-export async function handlePromptEdit(ctx: Context, request: HttpRequestLike, response: HttpResponseLike): Promise<void> {
-  return handle(request, response, async input => {
+export async function handlePromptEdit(ctx: Context, request: HttpRequestLike, response: HttpResponseLike, peer?: HttpPeerLike): Promise<void> {
+  return handle(request, response, peer, async input => {
     const agent = ctx.agents.get(SessionId(stringField(input, 'sessionId')))
     if (agent === undefined) throw new PromptEditError('TARGET_NOT_FOUND', 'Session is not active')
     if (input.action === 'load') return loadLastPrompt(ctx, agent)

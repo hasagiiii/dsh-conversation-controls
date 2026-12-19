@@ -31,11 +31,11 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: TURN_DELETE_PATH,
-    handler: (request, response) => handleTurnDelete(ctx, request, response),
+    handler: (request, response, peer) => handleTurnDelete(ctx, request, response, peer),
   }), 'conversation-controls: delete route')
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: PROMPT_EDIT_PATH,
-    handler: (request, response) => handlePromptEdit(ctx, request, response),
+    handler: (request, response, peer) => handlePromptEdit(ctx, request, response, peer),
   }), 'conversation-controls: prompt route')
 }

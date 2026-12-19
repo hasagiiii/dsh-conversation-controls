@@ -5,6 +5,7 @@ import type { NavigationSlots, NavigationViewProps } from './turn-navigation.tsx
 export const PROMPT_EDIT_FACTORY = 'conversation-controls.prompt-edit'
 interface UserNode {
   readonly id: string
+  readonly data?: { readonly messageId?: string }
   readonly key: string
   readonly kind: string
   readonly visibility?: string
@@ -20,23 +21,22 @@ const LatestPrompt = createContext<{
   editing: string | null
   setTarget: Dispatch<SetStateAction<PromptButtonTarget | null>>
 } | null>(null)
-const PromptEditor = createContext<{ current: HTMLDivElement | null } | null>(null)
+const PromptActionMount = createContext<((element: HTMLSpanElement | null) => void) | null>(null)
 
-/** Mount inside the host's public user-actions slot, without querying host DOM. */
-export function PromptEditButtonMount({ messageId }: { messageId: string }) {
-  const context = useContext(LatestPrompt)
-  const editor = useContext(PromptEditor)
-  const mount = useRef<HTMLSpanElement>(null)
-  const active = context !== null && messageId === context.latest
-  const setTarget = context?.setTarget
-  useLayoutEffect(() => {
-    if (!active || mount.current === null) return
-    const element = mount.current
-    setTarget?.({ element, editorElement: editor?.current ?? null, buttonClass: '', messageId })
-    return () => setTarget?.(current => current?.element === element ? null : current)
-  }, [active, messageId, editor, setTarget])
-  return active ? <span ref={mount} data-prompt-edit-mount="" style={{ display: 'inline-flex' }} /> : null
+/** The durable message identity is carried by the user payload in DSH 0.3. */
+function messageId(node: UserNode): string | undefined {
+  return node.data === undefined ? node.id : node.data.messageId
 }
+
+/** Official user-actions list contribution; the host owns its position. */
+export function PromptEditActionMount({ messageId: id }: { messageId: string }) {
+  const context = useContext(LatestPrompt)
+  const mount = useContext(PromptActionMount)
+  return mount !== null && context?.latest === id
+    ? <span ref={mount} data-prompt-edit-mount="" style={{ display: 'inline-flex' }} /> : null
+}
+
+export const PromptEditButtonMount = PromptEditActionMount
 
 /** Read inside the selector: the host's node store is mutable. */
 export function latestPromptId(snapshot: PromptChatSnapshot): string | null {
@@ -45,7 +45,8 @@ export function latestPromptId(snapshot: PromptChatSnapshot): string | null {
     if (node?.kind !== 'user' || node.visibility === 'hidden') continue
     const turn = node.location?.turn?.turn
     const deletion = turn === undefined ? undefined : snapshot.timeline?.turns.get(turn)?.data.get('turn-delete') as { hidden?: boolean } | undefined
-    if (!deletion?.hidden) return node.id
+    const id = messageId(node)
+    if (!deletion?.hidden && id !== undefined) return id
   }
   return null
 }
@@ -70,19 +71,27 @@ export function withLatestPrompt(Component: ComponentType<NavigationViewProps>) 
   }
 }
 
-export function withPromptEditButton(Component: ComponentType<NavigationViewProps>) {
+export function withPromptEditButton(Component: ComponentType<NavigationViewProps>, _useUserActions = true) {
   return function PromptRow(props: NavigationViewProps) {
     const context = useContext(LatestPrompt)
     const node = props.node as UserNode | undefined
     const editor = useRef<HTMLDivElement>(null)
-    const active = context !== null && node?.id === context.latest && context.latest !== null
-    const editing = active && context.editing === node?.id
+    const [actionMount, setActionMount] = useState<HTMLSpanElement | null>(null)
+    const setTarget = context?.setTarget
+    const id = node === undefined ? undefined : messageId(node)
+    const active = context !== null && id === context.latest && context.latest !== null
+    const editing = active && context.editing === id
+    useLayoutEffect(() => {
+      if (!active || actionMount === null || editor.current === null) return
+      setTarget?.({ element: actionMount, editorElement: editor.current, buttonClass: '', messageId: id! })
+      return () => setTarget?.(current => current?.element === actionMount ? null : current)
+    }, [active, id, setTarget, actionMount])
     // Hide (never unmount) the host row while editing so its state, the Copy
     // control and the button mount survive a cancel.
-    return <PromptEditor.Provider value={editor}>
+    return <PromptActionMount.Provider value={setActionMount}>
       {active && <div ref={editor} data-prompt-editor-mount="" style={editing ? editorMountStyle : hiddenStyle} />}
       <div style={editing ? hiddenStyle : contentsStyle}>{createElement(Component, props)}</div>
-    </PromptEditor.Provider>
+    </PromptActionMount.Provider>
   }
 }
 
@@ -103,7 +112,7 @@ export function installPromptEditPlacement(slots: NavigationSlots): () => void {
         if ((name === 'conversation.view' ? options.id !== 'chat' : options.key !== 'user') || patched.has(entry)) continue
         if (Object.getOwnPropertyDescriptor(entry, 'component')?.writable !== true) continue
         const original = entry.component
-        const wrapped = name === 'conversation.view' ? withLatestPrompt(original) : withPromptEditButton(original)
+        const wrapped = name === 'conversation.view' ? withLatestPrompt(original) : withPromptEditButton(original, true)
         entry.component = wrapped
         patched.set(entry, { original, wrapped })
       }

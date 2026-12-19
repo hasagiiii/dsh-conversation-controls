@@ -161,7 +161,7 @@ describe('client registration', () => {
 
   it('keeps selecting the deleted turn through the turn location data', () => {
     const entry = registerAll().find(row => row.name === 'conversation.chat.turnTail')
-    expect(entry?.select).toBe(selectDeletedTurn)
+    expect(entry?.select).toBeUndefined()
 
     const deleted = { turn: { data: { get: () => ({ hidden: true as const, turn: 3 }) } } }
     expect(selectDeletedTurn(deleted as never)).toEqual({ hidden: true, turn: 3 })
