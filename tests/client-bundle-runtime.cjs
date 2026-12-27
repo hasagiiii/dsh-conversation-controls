@@ -6,9 +6,10 @@ const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const fixtures = path.join(root, '.scratch/client-bundle-runtime');
-assert.ok(process.env.DSH_INSTALL_DIR, 'Run inside DSH so its installed rc.4 source can be verified');
+assert.ok(process.env.DSH_INSTALL_DIR, 'Run inside DSH so its installed source can be verified');
 execFileSync(process.execPath, [path.join(__dirname, 'client-runtime-fixture.cjs'), fixtures], { stdio: 'inherit', env: process.env });
-assert.equal(JSON.parse(fs.readFileSync(path.join(fixtures, 'version.json'), 'utf8')).version, '0.3.0-rc.4');
+const version = JSON.parse(fs.readFileSync(path.join(fixtures, 'version.json'), 'utf8')).version;
+assert.equal(version, require('../package.json').devDependencies['@deepseek-ai/dsh-client-ui-conversation']);
 const { SlotCore } = require(path.join(fixtures, 'slots.cjs'));
 let registration;
 vm.runInNewContext(fs.readFileSync(path.join(root, 'lib/client.js'), 'utf8'), {
@@ -49,4 +50,4 @@ for (const dispose of disposers.reverse()) dispose();
 assert.equal(core.entries('conversation.view')[0].component, original);
 assert.equal(core.entries('conversation.chat.node')[0].component, original);
 assert.equal(core.entries('conversation.chat.user-actions').length, 0);
-console.log('PASS: built lazy client factory, external React/UI modules, actual rc.4 SlotCore registration and disposal');
+console.log(`PASS: built lazy client factory, external React/UI modules, actual ${version} SlotCore registration and disposal`);

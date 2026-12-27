@@ -6,7 +6,7 @@ DSH 插件 `dsh-conversation-controls`，由 `dsh-turn-delete` 0.2.5 扩展而�
 
 ## 兼容性
 
-0.5.1 面向 DSH 0.3.0-rc.4，声明 `engines.dsh: ^0.3.0-rc.4`：接受该预发布版本、后续 0.3.x 版本，不接受 0.2.x 或 0.4.0。其他 0.3.x 版本仍需验证实际 API 兼容性。DSH 优先使用该声明检查兼容性；0.4.1 的旧 DSH peer 范围会被新版拒绝加载。
+0.5.2 已在 DSH 0.4.0-rc.1 上验证，保留原有的 0.3 系列支持。`engines.dsh` 和 DSH peer 依赖均声明 `^0.3.0-rc.4 || ^0.4.0-rc.1`。升级宿主后请复测行内编辑、删除和会话回放。
 
 ## 功能
 
@@ -31,16 +31,16 @@ HTTP 请求读取改用异步迭代，兼容 WSL 路由读取并重放请求体�
 
 ## 从 GitHub 安装
 
-使用 [hasagiiii/dsh-conversation-controls](https://github.com/hasagiiii/dsh-conversation-controls) 的固定 Git tag。0.5.1 发布并推送 `v0.5.1` tag 后，可在 DSH 中请求安装以下来源，由插件管理器完成安装和启用：
+使用 [hasagiiii/dsh-conversation-controls](https://github.com/hasagiiii/dsh-conversation-controls) 的固定 Git tag。发布 `v0.5.2` 后，可在 DSH 中请求插件管理器安装并启用以下来源。
 
 ```text
-git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.1
+git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.2
 ```
 
 也可在终端执行：
 
 ```sh
-dsh plugin --profile desktop add -w "git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.1"
+dsh plugin --profile desktop add -w "git+https://github.com/hasagiiii/dsh-conversation-controls.git#v0.5.2"
 ```
 
 CLI 命令把包添加到 `desktop` profile；随后在插件管理中启用 `dsh-conversation-controls` bundle（或将其加入 profile 的 `dsh.profile.bundles`）。按插件管理器返回的状态完成后续操作；只有提示需要重启时才重启。若旧版仍安装，应移除 `dsh-turn-delete` 的 bundle，以免出现重复控件。
@@ -59,7 +59,7 @@ pnpm pack
 
 当前宿主回归另外运行 `DSH_V4_ROOT=/path/to/extracted/dsh node scripts/check-v4.mjs`（需要包含 `dsh-agent-loop`、会话格式 catalog 及其运行依赖的已解压 v4 宿主；默认使用本地 `.scratch/current-host`）。它使用宿主官方严格恢复器和真实维护/驱动方法，验证删除、重发、失败恢复、重新加载及下一轮计数；不会调用模型服务。
 
-开发依赖统一使用 DSH 0.3.0-rc.4、React 19、Cordis 4.2.1 和 Node 22 类型。真实安装运行时可额外运行 `node scripts/runtime-smoke.cjs` 和 `node tests/client-bundle-runtime.cjs`（需设置 `DSH_INSTALL_DIR`；ASAR 安装使用宿主 Node）。避免把带开发内核依赖的源码目录直接链接到桌面 profile。
+开发依赖使用 DSH 0.4.0-rc.1、React 19、Cordis 4.3.0 和 Node 22 类型。设置 `DSH_INSTALL_DIR` 后可运行 `node scripts/runtime-smoke.cjs` 和 `node tests/client-bundle-runtime.cjs`（ASAR 安装使用宿主 Node）。客户端集成测试会核对安装版与开发依赖的版本是否一致。避免把带开发内核依赖的源码目录直接链接到桌面 profile。
 
 服务端接口均为 POST JSON：
 

@@ -24,14 +24,16 @@ afterEach(cleanup)
 
 const enabled = Boolean(process.env.DSH_NODE_EXECUTABLE && process.env.DSH_INSTALL_DIR?.includes('app.asar'))
 describe.skipIf(!enabled)('installed DSH client runtime', () => {
-  const output = resolve('.scratch/rc4-client-runtime')
+  const output = resolve('.scratch/installed-client-runtime')
   let SlotCore: any
   let UserMessageNodeView: React.ComponentType<any>
   beforeAll(() => {
     execFileSync(process.env.DSH_NODE_EXECUTABLE!, [resolve('tests/client-runtime-fixture.cjs'), output], {
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, stdio: 'inherit',
     })
-    expect(JSON.parse(readFileSync(resolve(output, 'version.json'), 'utf8')).version).toBe('0.3.0-rc.4')
+    const { devDependencies } = JSON.parse(readFileSync(resolve('package.json'), 'utf8'))
+    expect(JSON.parse(readFileSync(resolve(output, 'version.json'), 'utf8')).version)
+      .toBe(devDependencies['@deepseek-ai/dsh-client-ui-conversation'])
     const load = (name: string) => {
       const exports: Record<string, unknown> = {}
       runInNewContext(readFileSync(resolve(output, name + '.cjs'), 'utf8'), {
